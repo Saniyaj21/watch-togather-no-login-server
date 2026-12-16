@@ -6,6 +6,8 @@ const roomSchema = new mongoose.Schema({
   hostName: { type: String, default: "" },
   videoUrl: { type: String, default: null },
   videoType: { type: String, enum: ["youtube", "direct", "iframe"], default: null },
+  // When the current video link was set; used by the 24h link cleanup
+  videoSetAt: { type: Date, default: null },
   videoState: {
     isPlaying: { type: Boolean, default: false },
     currentTime: { type: Number, default: 0 },
@@ -32,7 +34,7 @@ const roomSchema = new mongoose.Schema({
   lastActivityAt: { type: Date, default: Date.now },
 });
 
-// Auto-delete rooms with no activity for 24 hours
-roomSchema.index({ lastActivityAt: 1 }, { expireAfterSeconds: 86400 });
+// Rooms are permanent. Video links inside them expire via utils/roomMaintenance.js.
+// The old TTL index on lastActivityAt is dropped at startup (see dropRoomTtlIndex).
 
 module.exports = mongoose.model("Room", roomSchema);

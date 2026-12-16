@@ -1,5 +1,6 @@
 const Room = require("../models/Room");
 const { videoLimiter } = require("../utils/socketRateLimit");
+const { clearRoomVideo } = require("../utils/roomVideo");
 
 const MAX_URL_LENGTH = 2048;
 const MAX_QUEUE_SIZE = 50;
@@ -57,21 +58,23 @@ module.exports = (io, socket, roomId, name) => {
     if (room.hostSocketId !== socket.id) return;
     if (index >= room.queue.length) return;
 
+    const removedPlaying = room.currentQueueIndex === index;
     room.queue.splice(index, 1);
 
-    // Adjust currentQueueIndex
-    if (room.currentQueueIndex >= room.queue.length) {
-      room.currentQueueIndex = room.queue.length - 1;
+    // Adjust currentQueueIndex. The playing-item check must come first: removing
+    // the last item while it plays would otherwise point the index at the item before it.
+    if (removedPlaying) {
+      room.currentQueueIndex = -1;
     } else if (room.currentQueueIndex > index) {
       room.currentQueueIndex -= 1;
-    } else if (room.currentQueueIndex === index) {
-      // Playing item was removed — reset
-      room.currentQueueIndex = -1;
     }
 
     await room.save();
 
     io.to(roomId).emit("queue:updated", { queue: room.queue });
+
+    // The video on screen was the one removed — clear the player for everyone
+    if (removedPlaying) await clearRoomVideo(io, roomId);
   });
 
   socket.on("queue:reorder", async ({ fromIndex, toIndex }) => {
@@ -124,6 +127,7 @@ module.exports = (io, socket, roomId, name) => {
         currentQueueIndex: index,
         videoUrl: item.url,
         videoType: item.videoType || "iframe",
+        videoSetAt: new Date(),
         "videoState.isPlaying": false,
         "videoState.currentTime": 0,
         "videoState.lastUpdatedAt": new Date(),
@@ -155,8 +159,9 @@ module.exports = (io, socket, roomId, name) => {
     const nextIndex = room.currentQueueIndex + 1;
 
     if (nextIndex >= room.queue.length) {
-      await Room.findOneAndUpdate({ roomId }, { currentQueueIndex: -1 });
+      // Queue finished — clear the player for everyone
       io.to(roomId).emit("queue:exhausted");
+      await clearRoomVideo(io, roomId);
       return;
     }
 
@@ -168,6 +173,7 @@ module.exports = (io, socket, roomId, name) => {
         currentQueueIndex: nextIndex,
         videoUrl: item.url,
         videoType: item.videoType || "iframe",
+        videoSetAt: new Date(),
         "videoState.isPlaying": false,
         "videoState.currentTime": 0,
         "videoState.lastUpdatedAt": new Date(),
