@@ -1,5 +1,6 @@
 const Room = require("../models/Room");
 const { videoLimiter } = require("../utils/socketRateLimit");
+const { clearRoomVideo } = require("../utils/roomVideo");
 
 const MAX_URL_LENGTH = 2048;
 
@@ -28,6 +29,7 @@ module.exports = (io, socket, roomId, name) => {
       {
         videoUrl: url,
         videoType: safeType,
+        videoSetAt: new Date(),
         "videoState.isPlaying": false,
         "videoState.currentTime": 0,
         "videoState.lastUpdatedAt": new Date(),
@@ -35,6 +37,17 @@ module.exports = (io, socket, roomId, name) => {
     );
 
     socket.to(roomId).emit("video:changed", { url, videoType: safeType });
+  });
+
+  // Host removes the current video from the player for everyone
+  socket.on("video:clear", async () => {
+    if (!videoLimiter(socket.id)) return;
+
+    const room = await Room.findOne({ roomId }, "hostSocketId videoUrl").lean();
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (!room.videoUrl) return;
+
+    await clearRoomVideo(io, roomId);
   });
 
   socket.on("video:play", async ({ currentTime }) => {

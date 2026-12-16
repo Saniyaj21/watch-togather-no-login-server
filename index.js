@@ -9,6 +9,7 @@ const roomsRouter = require("./routes/rooms");
 const uploadRouter = require("./routes/upload");
 const initSocket = require("./socket");
 const { startImageCleanup } = require("./utils/imageCleanup");
+const { prepareRooms, startLinkCleanup } = require("./utils/roomMaintenance");
 
 const app = express();
 const server = http.createServer(app);
@@ -44,9 +45,12 @@ initSocket(io);
 // Start
 const PORT = process.env.PORT || 3000;
 
-connectDB().then(() => {
+connectDB().then(async () => {
+  // Drop the old room TTL index and clear stale participants before accepting connections
+  await prepareRooms();
   server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
   startImageCleanup();
+  startLinkCleanup(io);
 });

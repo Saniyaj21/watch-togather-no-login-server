@@ -43,7 +43,7 @@ async function deleteImageForMessage(imageUrl, messageId = null) {
   }
 }
 
-// Hourly sweep — finds messages with images that have been cleaned already
+// Hourly sweep — finds messages with images that have NOT been cleaned yet
 // (imageCleanedAt is null) and are older than 23h, to beat MongoDB TTL at 24h
 async function cleanupExpiredImages() {
   try {

@@ -181,7 +181,7 @@ module.exports = (io) => {
       if (!updatedRoom) return;
 
       // DON'T deactivate room on last disconnect — user may just be backgrounding
-      // Room will be reactivated on reconnect, or cleaned up by TTL/cron later
+      // Rooms are permanent; expired video links are removed by utils/roomMaintenance.js
 
       // Notify others
       io.to(roomId).emit("room:participant-left", {
